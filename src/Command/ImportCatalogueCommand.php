@@ -28,7 +28,8 @@ use Vich\UploaderBundle\FileAbstraction\ReplacingFile;
  * avec ses photos et une variante par ligne (taille, matière, prix). La commande ne calcule aucun prix.
  *
  * Le tableur est rangé dans le dossier de l'extraction, qui fournit le reste :
- * modeles.csv (nom, notes, photos), gammes.csv (finitions et vignettes), photos/ et finitions/.
+ * modeles.csv (nom, notes, photos, et au choix meta_titre et meta_description pour Google), gammes.csv (finitions et vignettes), photos/ et finitions/.
+ * photos.csv (fichier, alt) est facultatif : le texte alternatif de chaque photo. Sans lui, il reste à écrire dans l'admin.
  *
  * Relançable : un produit dont l'adresse existe déjà, une matière déjà en base ne sont pas recréés.
  * Tout ou rien : tout est contrôlé avant la première copie de photo, puis la base est écrite en une seule transaction.
@@ -74,7 +75,9 @@ final class ImportCatalogueCommand
             $rowsByModel[$row['id_page'] . ';' . $row['nom_fournisseur']][] = $row;
         }
 
-        $count = ['Produits' => 0, 'Variantes' => 0, 'Matières' => 0, 'Coloris' => 0, 'Photos' => 0, 'Produits déjà en base, ignorés' => 0];
+        $alts = is_file("$dir/photos.csv") ? array_column($this->csv->read("$dir/photos.csv", ['fichier', 'alt']), 'alt', 'fichier') : [];
+
+        $count = ['Produits' => 0, 'Variantes' => 0, 'Matières' => 0, 'Coloris' => 0, 'Photos' => 0, 'Photos sans texte alternatif' => 0, 'Produits déjà en base, ignorés' => 0];
         $new = [];   // tout ce qui sera enregistré, d'un coup, à la fin
 
         // Les matières, désignées par leur libellé dans l'admin : « Céramique (Premium) ».
@@ -113,6 +116,9 @@ final class ImportCatalogueCommand
                 ->setName($name)
                 ->setSlug($slug)
                 ->setDescription($model['notes_fr'] ?: null)
+                // Colonnes facultatives de modeles.csv : trop longs, la validation plus bas les refuse
+                ->setMetaTitle(($model['meta_titre'] ?? '') ?: null)
+                ->setMetaDescription(($model['meta_description'] ?? '') ?: null)
                 ->setCategory($category)
                 ->setIsCustomMade(false)
                 ->setIsModular(ProductModular::No)
@@ -152,7 +158,11 @@ final class ImportCatalogueCommand
             // Comme un envoi depuis l'admin : Vich copie chaque photo dans le dossier des produits, sous un nom unique.
             // La principale d'abord : la première de la galerie sert de vignette au catalogue.
             foreach (array_values(array_filter([$model['fichier_photo'], ...explode(' ', $model['autres_photos'])])) as $index => $file) {
-                $media = (new Media())->setPosition($index + 1);
+                // Refusé ici : trop long pour la base, il ferait échouer l'import après la copie des photos
+                if (mb_strlen($alt = $alts[$file] ?? '') > 180) {
+                    throw new \RuntimeException("Texte alternatif de plus de 180 caractères : $file.");
+                }
+                $media = (new Media())->setPosition($index + 1)->setAlt($alt ?: null);   // vide : null, comme dans l'admin
                 $media->setImageFile($this->image("$dir/photos", $file));
                 $product->addMedium($media);
             }
@@ -171,6 +181,7 @@ final class ImportCatalogueCommand
             ++$count['Produits'];
             $count['Variantes'] += $product->getVariants()->count();
             $count['Photos'] += $product->getMedia()->count();
+            $count['Photos sans texte alternatif'] += $product->getMedia()->filter(static fn (Media $media) => $media->getAlt() === null)->count();
 
             $io->text(sprintf(
                 '+ %s, %s > %s : à partir de %s €, variantes %d, photos %d',

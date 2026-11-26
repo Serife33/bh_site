@@ -26,8 +26,10 @@
     <div class="pcard-info">
         <div class="pcard-name">{{ product.name }}</div>
         <div class="pcard-price">
-            {# Le prix affiché est celui de la variante la moins chère : « à partir de » si d'autres coûtent plus #}
-            {% if product.variants|filter(v => v.actualPrice != product.actualPrice)|length %}
+            {# Le prix affiché est celui de la variante la moins chère : « à partir de » si d'autres coûtent plus.
+               Pour des compositions, c'est celui de la première : pas d'« à partir de » si une autre coûte moins (un fauteuil seul). #}
+            {% if product.variants|filter(v => v.actualPrice > product.actualPrice)|length
+                and not product.variants|filter(v => v.actualPrice < product.actualPrice)|length %}
                 <span class="pcard-from">à partir de</span>
             {% endif %}
             {% if product.actualPrice < product.initialPrice %}

@@ -35,6 +35,33 @@ final class ProductTest extends TestCase
         self::assertSame(5, $product->getStock());
     }
 
+    // Un ensemble 3+2+1 ne s'annonce pas au prix de son fauteuil seul
+    public function testCompositionsTakeTheirFirstVariantPrice(): void
+    {
+        $product = $this->product()
+            ->addVariant((new ProductVariant())->setSize('Ensemble 3+2+1')->setInitialPrice('3029.00')->setActualPrice('3029.00'))
+            ->addVariant((new ProductVariant())->setSize('Fauteuil')->setInitialPrice('439.00')->setActualPrice('439.00'));
+        $product->refreshFromVariants();
+
+        self::assertTrue($product->hasCompositions());
+        self::assertSame('3029.00', $product->getActualPrice());
+        self::assertSame('Ensemble 3+2+1', $product->getVariants()->first()->getLabel());
+    }
+
+    // Les tailles d'un même meuble restent « à partir de » la moins chère, même si elle n'est pas la première
+    public function testSizesKeepTheCheapestVariantPrice(): void
+    {
+        $product = $this->product()
+            ->addVariant((new ProductVariant())->setSize('160x200')->setInitialPrice('1080.00')->setActualPrice('1080.00'))
+            ->addVariant((new ProductVariant())->setSize('Ø 45')->setInitialPrice('1065.00')->setActualPrice('1065.00'));
+        $product->refreshFromVariants();
+
+        self::assertFalse($product->hasCompositions());
+        self::assertSame('1065.00', $product->getActualPrice());
+        self::assertSame('Taille 160x200', $product->getVariants()->first()->getLabel());
+        self::assertFalse($product->getVariants()->last()->isComposition());
+    }
+
     public function testVariantsFollowProductRulesAndStayDistinct(): void
     {
         $product = $this->product()

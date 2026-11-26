@@ -211,6 +211,8 @@ class Product
     }
 
     // Prix et stock deviennent le résumé des variantes : prix de la moins chère (et son prix barré), somme des stocks.
+    // Des compositions ne se comparent pas (un fauteuil seul n'est pas « à partir de » pour un ensemble 3+2+1) :
+    // le prix est alors celui de la première, sur laquelle la fiche s'ouvre.
     // PreFlush et non PreUpdate : appelé à chaque flush, même si seules les variantes (modifiées depuis leur produit) ont changé.
     #[ORM\PreFlush]
     public function refreshFromVariants(): void
@@ -222,10 +224,17 @@ class Product
         }
 
         usort($variants, static fn (ProductVariant $a, ProductVariant $b) => (float) $a->getActualPrice() <=> (float) $b->getActualPrice());
+        $shown = $this->hasCompositions() ? $this->variants->first() : $variants[0];
 
-        $this->actualPrice = $variants[0]->getActualPrice();
-        $this->initialPrice = $variants[0]->getInitialPrice();
+        $this->actualPrice = $shown->getActualPrice();
+        $this->initialPrice = $shown->getInitialPrice();
         $this->stock = array_sum(array_map(static fn (ProductVariant $variant) => $variant->getStock(), $variants));
+    }
+
+    // Ses variantes sont des compositions (« Ensemble 3+2+1 », « Fauteuil »), pas les tailles d'un même meuble : la première en décide
+    public function hasCompositions(): bool
+    {
+        return ($first = $this->variants->first()) && $first->isComposition();
     }
 
     // La fiche publique propose un même choix pour toutes les variantes : une taille pour toutes ou pour aucune, idem pour la matière.

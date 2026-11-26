@@ -35,8 +35,9 @@
     {% if images|length %}
         {% set produit = produit|merge({ 'image': images }) %}
     {% endif %}
-    {# Avec des variantes, une offre groupée : de la moins chère à la plus chère #}
-    {% if product.variants|length %}
+    {# Avec des variantes, une offre groupée : de la moins chère à la plus chère.
+       Pas pour des compositions : Google écrirait « à partir de » le prix du fauteuil seul sous le nom de l'ensemble. #}
+    {% if product.variants|length and not product.hasCompositions() %}
         {% set prix = product.variants|map(v => v.actualPrice) %}
         {% set produit = produit|merge({ 'offers': {
             '@type': 'AggregateOffer',
@@ -173,8 +174,8 @@
                         prix: v.actualPrice|prix, prixBarre: v.initialPrice|prix, remise: v|remise, enStock: v.stock > 0
                     })|json_encode }}">
                         {% if tailles|length %}
-                            <div class="cfg-group">
-                                <h3 class="cfg-title">Taille (cm) : <span class="cfg-choice">{{ offre.size }}</span></h3>
+                            <div class="cfg-group"{{ product.hasCompositions() ? ' data-compositions' }}>
+                                <h3 class="cfg-title">{{ product.hasCompositions() ? 'Composition' : 'Taille (cm)' }} : <span class="cfg-choice">{{ offre.size }}</span></h3>
                                 <div class="variant-row">
                                     {% for taille in tailles %}
                                         <button type="button" class="variant-chip taille-opt{{ taille == offre.size ? ' is-active' }}" aria-pressed="{{ taille == offre.size ? 'true' : 'false' }}" data-choix="{{ taille }}">

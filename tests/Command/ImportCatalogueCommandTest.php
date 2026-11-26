@@ -45,6 +45,30 @@ final class ImportCatalogueCommandTest extends KernelTestCase
         self::assertStringContainsString('+ Table import test', $output);
     }
 
+    public function testAltsComeFromPhotosCsv(): void
+    {
+        self::assertMatchesRegularExpression('/Photos sans texte alternatif\s+1\b/', $this->import(['Table import test;table.png']));
+
+        file_put_contents("$this->dir/photos.csv", "fichier;alt\ntable.png;Table en chêne vue de face\n");
+
+        self::assertMatchesRegularExpression('/Photos sans texte alternatif\s+0\b/', $this->import(['Table import test;table.png']));
+    }
+
+    public function testTooLongAltIsRefused(): void
+    {
+        file_put_contents("$this->dir/photos.csv", "fichier;alt\ntable.png;" . str_repeat('a', 181) . "\n");
+        $this->expectExceptionMessage('Texte alternatif de plus de 180 caractères : table.png');
+
+        $this->import(['Table import test;table.png']);
+    }
+
+    public function testGoogleTitleComesFromModelesCsv(): void
+    {
+        $this->expectExceptionMessage('Google coupe vers 60 caractères');
+
+        $this->import(['Table import test;table.png;' . str_repeat('a', 71)]);
+    }
+
     #[DataProvider('trappedPhotos')]
     public function testTrappedPhotoIsRefused(string $photo, string $message): void
     {
@@ -67,16 +91,16 @@ final class ImportCatalogueCommandTest extends KernelTestCase
         $this->import(['Table import test;table.png', 'Table import test;table.png']);
     }
 
-    // Un modèle par élément (« nom;photo »), chacun vendu en une variante, importé à blanc
+    // Un modèle par élément (« nom;photo », ou « nom;photo;titre Google »), chacun vendu en une variante, importé à blanc
     private function import(array $models): string
     {
         $modelLines = $sheetLines = '';
         foreach ($models as $page => $model) {
-            [$name, $photo] = explode(';', $model);
-            $modelLines .= "$page;Modèle $page;$name;;$photo;\n";
+            [$name, $photo, $metaTitle] = explode(';', $model) + [2 => ''];
+            $modelLines .= "$page;Modèle $page;$name;;$photo;;$metaTitle\n";
             $sheetLines .= "$page;Modèle $page;Catégorie import test;;90x190;;;100;\n";
         }
-        file_put_contents("$this->dir/modeles.csv", "id_page;nom_fournisseur;nom_propose_fr;notes_fr;fichier_photo;autres_photos\n$modelLines");
+        file_put_contents("$this->dir/modeles.csv", "id_page;nom_fournisseur;nom_propose_fr;notes_fr;fichier_photo;autres_photos;meta_titre\n$modelLines");
         file_put_contents("$this->dir/vente.csv", "id_page;nom_fournisseur;categorie;sous_categories;taille;gamme;matiere;prix_ttc;prix_barre_ttc\n$sheetLines");
 
         $tester = new CommandTester((new Application(self::$kernel))->find('app:import-catalogue'));

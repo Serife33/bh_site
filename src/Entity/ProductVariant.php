@@ -174,11 +174,17 @@ class ProductVariant
         return $text === null ? null : preg_replace(['/' . self::SIZE_IN_TEXT . '(?=\p{L})/u', '/' . self::SIZE_IN_TEXT . '/u'], [' ', ''], $text);
     }
 
-    // Son libellé sur un devis : « Taille 160x200, matière Céramique (Premium) »
+    // Sa taille est un nom de composition (« Ensemble 3+2+1 », « Fauteuil ») et non une mesure (« 160x200 », « Ø 45 »)
+    public function isComposition(): bool
+    {
+        return $this->size !== null && !preg_match('/^[\dØ]/u', $this->size);
+    }
+
+    // Son libellé sur un devis : « Taille 160x200, matière Céramique (Premium) », ou « Ensemble 3+2+1 »
     public function getLabel(): string
     {
         return ucfirst(implode(', ', array_filter([
-            $this->size ? 'taille ' . $this->size : null,
+            $this->size ? ($this->isComposition() ? '' : 'taille ') . $this->size : null,
             $this->fabric ? 'matière ' . $this->fabric : null,
         ])));
     }
